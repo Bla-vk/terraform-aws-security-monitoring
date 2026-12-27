@@ -1,11 +1,14 @@
 # Detector for GuardDuty
 resource "aws_guardduty_detector" "main" {
+  # guardduty.tf, inside resource "aws_guardduty_detector" "main"
+  #checkov:skip=CKV2_AWS_3:Organization-wide GuardDuty needs AWS Organizations; this is a single account
   enable = true
 }
 
 # Alert topic and Email subscription
 resource "aws_sns_topic" "alerts" {
-  name = "${var.project}-alerts"
+  name              = "${var.project}-alerts"
+  kms_master_key_id = aws_kms_key.main.arn
 }
 
 resource "aws_sns_topic_subscription" "email" {

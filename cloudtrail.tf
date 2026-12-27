@@ -9,6 +9,10 @@ locals {
 
 # S3 bucket for CloudTrail logs
 resource "aws_s3_bucket" "logs" {
+  # cloudtrail.tf, inside resource "aws_s3_bucket" "logs"
+  #checkov:skip=CKV_AWS_18:Access logging needs a second bucket; single-account lab and the trail already records API activity
+  #checkov:skip=CKV_AWS_144:Cross-region replication doubles cost; not needed for a lab
+  #checkov:skip=CKV2_AWS_62:No consumer for bucket event notifications
   bucket        = "${var.project}-cloudtrail-${local.account_id}"
   force_destroy = true # lets terraform destroy work in a lab; remove in production
 }
@@ -20,12 +24,15 @@ resource "aws_s3_bucket_versioning" "logs" {
   }
 }
 
+# cloudtrail.tf: bucket default encryption
 resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
   bucket = aws_s3_bucket.logs.id
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.main.arn
     }
+    bucket_key_enabled = true
   }
 }
 
@@ -91,5 +98,39 @@ resource "aws_cloudtrail" "main" {
   include_global_service_events = true
   enable_log_file_validation    = true
 
-  depends_on = [aws_s3_bucket_policy.logs]
+  kms_key_id                 = aws_kms_key.main.arn
+  sns_topic_name             = aws_sns_topic.trail.name
+  cloud_watch_logs_group_arn = "${aws_cloudwatch_log_group.trail.arn}:*"
+  cloud_watch_logs_role_arn  = aws_iam_role.trail_logs.arn
+
+  depends_on = [
+    aws_s3_bucket_policy.logs,
+    aws_sns_topic_policy.trail,
+    aws_iam_role_policy.trail_logs,
+    aws_kms_key.main,
+  ]
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "logs" {
+  bucket     = aws_s3_bucket.logs.id
+  depends_on = [aws_s3_bucket_versioning.logs]
+
+  rule {
+    id     = "expire-old-logs"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      days = 90
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
 }
