@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: bridgecrewio/checkov-action@v12
+      - uses: bridgecrewio/checkov-action@13f0728da4f4b0f911cd01a766dd929ba15d6604 # v12.3153.0
         with:
           directory: .
-          soft_fail: true
+          framework: terraform,github_actions
